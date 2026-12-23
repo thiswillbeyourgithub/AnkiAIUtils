@@ -245,7 +245,7 @@ The tools use [LiteLLM](https://docs.litellm.ai/docs/) which provides a unified 
 - OpenAI
 - Anthropic
 - Google
-- [MiniMax](https://www.minimaxi.com/) (MiniMax-M3 — 512K context, MiniMax-M2.7, MiniMax-M2.7-highspeed — 204K context)
+- [MiniMax](https://www.minimaxi.com/) (MiniMax-M4 — 1M context, MiniMax-M3 — 512K context, MiniMax-M2.7, MiniMax-M2.7-highspeed — 204K context)
 - OpenRouter
 - Azure
 - AWS Bedrock

@@ -22,6 +22,13 @@ litellm.drop_params = True
 MINIMAX_API_BASE = "https://api.minimax.io/v1"
 
 MINIMAX_MODELS = {
+    "MiniMax-M4": {
+        "max_tokens": None,  # LiteLLM treats this as a fallback output limit.
+        "max_input_tokens": 1_000_000,
+        "input_cost_per_token": 0.0000008,
+        "output_cost_per_token": 0.0000031,
+        "litellm_provider": "openai",
+    },
     "MiniMax-M3": {
         "max_tokens": 524288,
         "max_input_tokens": 524288,
@@ -149,22 +156,24 @@ def chat(
     **kwargs: Dict,
     ) -> Dict:
     """call to the LLM api. Cached."""
+    kwargs["temperature"] = temperature
     # Handle MiniMax models: route through OpenAI-compatible API
     if model.startswith("minimax/"):
         model_name = model.split("/", 1)[1]
         kwargs["api_base"] = MINIMAX_API_BASE
         kwargs["api_key"] = os.environ.get("MINIMAX_API_KEY")
-        # MiniMax requires temperature in (0.0, 1.0]
-        if temperature <= 0:
-            temperature = 0.01
+        if model_name == "MiniMax-M4":
+            # M4 fixes temperature at 1; omit the sampling override.
+            del kwargs["temperature"]
+        elif temperature <= 0:
+            kwargs["temperature"] = 0.01
         elif temperature > 1:
-            temperature = 1.0
+            kwargs["temperature"] = 1.0
         model = f"openai/{model_name}"
 
     answer = completion(
         model=model,
         messages=messages,
-        temperature=temperature,
         stream=False,
         **kwargs,
     ).json()

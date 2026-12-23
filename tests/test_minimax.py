@@ -49,6 +49,18 @@ class TestMiniMaxRegistration(unittest.TestCase):
         self.assertGreater(cost["output_cost_per_token"], 0)
         self.assertEqual(cost["max_tokens"], 204800)
 
+    @patch.dict(os.environ, {"MINIMAX_API_KEY": "test-key"})
+    def test_m4_model_and_price(self):
+        from utils.llm import llm_cost_compute, llm_price, model_name_matcher
+
+        model = "minimax/MiniMax-M4"
+        self.assertEqual(model_name_matcher(model), model)
+        price = llm_price[model]
+        self.assertEqual(price["max_input_tokens"], 1_000_000)
+        self.assertIsNone(price["max_tokens"])
+        self.assertAlmostEqual(llm_cost_compute(1_000_000, 0, price), 0.80)
+        self.assertAlmostEqual(llm_cost_compute(0, 1_000_000, price), 3.10)
+
     def test_m3_pricing_and_context(self):
         """MiniMax-M3 should be registered with 512K context and correct pricing."""
         import litellm
@@ -183,6 +195,31 @@ class TestMiniMaxTemperatureClamping(unittest.TestCase):
 
 class TestMiniMaxModelRouting(unittest.TestCase):
     """Test that MiniMax models are correctly routed through OpenAI-compat."""
+
+    @patch.dict(os.environ, {"MINIMAX_API_KEY": "test-key"})
+    @patch("utils.llm.completion")
+    def test_chat_request_parameters(self, completion):
+        from utils.llm import chat
+
+        messages = [{"role": "user", "content": "Hello"}]
+        completion.return_value.json.return_value = {"choices": [{"finish_reason": "stop"}]}
+        for model, temperature, expected_temperature in (
+            ("minimax/MiniMax-M4", 0.5, None),
+            ("minimax/MiniMax-M3", 0.5, 0.5),
+            ("minimax/MiniMax-M2.7", 0.0, 0.01),
+            ("minimax/MiniMax-M2.7-highspeed", 1.5, 1.0),
+            ("openai/gpt-4", 0.0, 0.0),
+        ):
+            with self.subTest(model=model):
+                # Call the function underlying the joblib cache.
+                chat.func(model, messages, temperature)
+                expected = {"model": model, "messages": messages, "stream": False}
+                if model.startswith("minimax/"):
+                    expected.update(model="openai/" + model.split("/", 1)[1],
+                                    api_base="https://api.minimax.io/v1", api_key="test-key")
+                if expected_temperature is not None:
+                    expected["temperature"] = expected_temperature
+                completion.assert_called_with(**expected)
 
     def test_minimax_model_rewritten_to_openai_prefix(self):
         from utils.llm import MINIMAX_API_BASE
